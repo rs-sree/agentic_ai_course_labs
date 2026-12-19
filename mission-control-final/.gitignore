@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets
+.env
+
+# Week 5 run data (made by the lab, not shipped)
+data/checkpoints.sqlite*
+data/commands.jsonl
+data/outbox.jsonl
+
+# Week 6 run data
+data/mission_log.jsonl
+incident_flow.html
+
+# Week 7 run data
+data/trajectory_baseline.json
+data/trajectory_scores.jsonl

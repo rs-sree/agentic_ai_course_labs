@@ -1,0 +1,85 @@
+[
+  {
+    "incident_id": "ODY3-2026-03-12",
+    "satellite": "ODY-3",
+    "date": "2026-03-12",
+    "trigger": "battery 38 C (normal up to 30 C)",
+    "checked": [
+      "telemetry",
+      "orbit"
+    ],
+    "conclusion": "eclipse-season heater duty cycle",
+    "confidence": "medium",
+    "outcome": "confirmed by on-call engineer; cleared on its own within a day",
+    "confirmed": true,
+    "lesson": "In eclipse season, a battery a few degrees over its limit is usually seasonal.",
+    "importance": 1
+  },
+  {
+    "incident_id": "ODY3-2026-06-03",
+    "satellite": "ODY-3",
+    "date": "2026-06-03",
+    "trigger": "solar array power 8 percent below normal for one orbit",
+    "checked": [
+      "telemetry",
+      "maintenance_log"
+    ],
+    "conclusion": "array briefly shadowed by an antenna during a pointing change",
+    "confidence": "high",
+    "outcome": "confirmed by on-call engineer; normal on the next orbit",
+    "confirmed": true,
+    "lesson": "Short power dips right after a pointing change are expected.",
+    "importance": 1
+  },
+  {
+    "incident_id": "ODY3-2026-08-14",
+    "satellite": "ODY-3",
+    "date": "2026-08-14",
+    "trigger": "battery 39 C (normal up to 30 C)",
+    "checked": [
+      "telemetry",
+      "orbit",
+      "maintenance_log"
+    ],
+    "conclusion": "eclipse-season heater duty cycle",
+    "confidence": "high",
+    "outcome": "confirmed by on-call engineer; cleared in 20 h",
+    "confirmed": true,
+    "lesson": "Eclipse season raises battery temp; check orbit first.",
+    "importance": 2
+  },
+  {
+    "incident_id": "ODY5-2026-10-09",
+    "satellite": "ODY-5",
+    "date": "2026-10-09",
+    "trigger": "battery 41 C (normal up to 30 C); second sensor 22 C",
+    "checked": [
+      "telemetry"
+    ],
+    "conclusion": "faulty primary temperature sensor",
+    "confidence": "high",
+    "outcome": "confirmed by on-call engineer; sensor recalibrated",
+    "confirmed": true,
+    "lesson": "If the two temperature sensors disagree, suspect the sensor before the battery.",
+    "importance": 3
+  },
+  {
+    "incident_id": "ODY3-2026-11-16",
+    "satellite": "ODY-3",
+    "date": "2026-11-16",
+    "trigger": "battery 41.0 C (normal up to 30 C)",
+    "checked": [
+      "daily_planet",
+      "maintenance_log",
+      "memory",
+      "space_weather",
+      "telemetry"
+    ],
+    "conclusion": "Recent thermostat update leaving heaters on in sunlight",
+    "confidence": "moderate",
+    "lesson": "Compare heater behavior against sunlight telemetry and recent software changes before attributing overheating to eclipse season.",
+    "importance": 2,
+    "outcome": "confirmed by on-call engineer: heater control software fault",
+    "confirmed": true
+  }
+]

@@ -1,0 +1,142 @@
+"""Mission Control, Week 5: the approval gate, as an explicit state machine.
+
+The Week 4 crew investigates and recommends. Our code checks the proposed
+action. Then the graph stops at the gate and waits for a human, for as long as
+it takes. Only an approval reaches execute, and execute is plain code: no model
+can send a command to a satellite.
+"""
+import json
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TypedDict
+
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
+
+import crew
+
+DATA = Path(__file__).parent / "data"
+COMMANDS = DATA / "commands.jsonl"   # stands in for the satellite's command system
+OUTBOX = DATA / "outbox.jsonl"       # messages sent to people
+DB = DATA / "checkpoints.sqlite"     # where paused runs are saved, so they survive a restart
+LIMITS = {"turn_deg": (0, 30), "orbits": (0, 3)}   # the safe range for a thermal-safe turn
+
+
+class MissionState(TypedDict, total=False):
+    incident_id: str
+    satellite: str
+    findings: list
+    recommendation: dict      # what the crew proposed, before our checks
+    proposed_action: dict     # what the human is asked to approve
+    decision: str
+    decided_by: str
+    reason: str
+    command_id: str
+
+
+def append(path, record):
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), **record}) + "\n")
+
+
+def notify(to, text, incident_id):
+    """Send a message to a person. Here: one line in the outbox."""
+    append(OUTBOX, {"to": to, "incident_id": incident_id, "text": text})
+    print(f"  MESSAGE to {to}: {text}")
+
+
+# ---------------------------------------------------------------- the nodes
+
+def run_crew(state: MissionState):
+    """investigate: the Week 4 crew, unchanged. It reads; it never acts."""
+    _, result, _ = crew.run_crew(state["satellite"])
+    findings = [c.model_dump() for c in crew.findings_of(result).claims]
+    return {"findings": findings, "recommendation": result.tasks_output[2].pydantic.model_dump()}
+
+
+def check_action(action, satellite):
+    """Code, not a model, decides whether a proposed action is allowed at all."""
+    problems = []
+    if action["satellite"] != satellite:
+        problems.append(f"the action targets {action['satellite']}, but this incident is {satellite}")
+    for field, (low, high) in LIMITS.items():
+        if not low <= action[field] <= high:
+            problems.append(f"{field} {action[field]} is outside the safe range {low} to {high}")
+    return problems
+
+
+def recommend_action(state: MissionState):
+    """recommend: take the crew's proposal, check it in code, and build the request from these fields."""
+    action = dict(state["recommendation"])
+    version = re.search(r"v\d+(\.\d+)*", action["rollback_to"])     # keep the version only, e.g. "v2.3"
+    action["rollback_to"] = version.group(0) if version else ""
+    problems = check_action(action, state["satellite"])
+    for p in problems:
+        print(f"  BLOCKED BY CODE: {p}")
+    if problems:   # never ask a human to approve something our own rules forbid
+        action = {**action, "manoeuvre": "none", "turn_deg": 0, "orbits": 0, "heater": "unchanged",
+                  "blocked": problems}
+    return {"proposed_action": action}
+
+
+def approval_gate(state: MissionState):
+    answer = interrupt({
+        "incident": state["incident_id"],
+        "action": state["proposed_action"],
+        "evidence": state["findings"],
+    })
+    return {"decision": answer["choice"], "decided_by": answer.get("by", "unknown"),
+            "reason": answer.get("reason", "")}
+
+
+def route_decision(state: MissionState):
+    if state.get("proposed_action", {}).get("blocked"):    # code blocked it: not even an approval can send it
+        return "reject"
+    return "approve" if state["decision"] == "approve" else "reject"   # anything else is not an approval
+
+
+def send_command(state: MissionState):
+    """execute: plain code behind the gate. One command ID per incident, so a repeat is ignored."""
+    command_id = f"CMD-{state['incident_id']}"
+    sent = COMMANDS.exists() and any(json.loads(line)["command_id"] == command_id
+                                     for line in COMMANDS.read_text(encoding="utf-8").splitlines())
+    if sent:
+        print(f"  DUPLICATE IGNORED: {command_id} was already sent")
+    else:
+        append(COMMANDS, {"command_id": command_id, "action": state["proposed_action"],
+                          "approved_by": state["decided_by"]})
+        print(f"  COMMAND SENT: {command_id}")
+    return {"command_id": command_id}
+
+
+def close_incident(state: MissionState):
+    outcome = (f"approved by {state['decided_by']}, command {state.get('command_id')}"
+               if state["decision"] == "approve" else
+               f"rejected by {state['decided_by']}: {state['reason'] or 'no reason given'}. Nothing was sent")
+    print(f"  CLOSED {state['incident_id']}: {outcome}")
+    return {}
+
+
+# ---------------------------------------------------------------- the graph
+
+graph = StateGraph(MissionState)
+graph.add_node("investigate", run_crew)
+graph.add_node("recommend", recommend_action)
+graph.add_node("approval_gate", approval_gate)
+graph.add_node("execute", send_command)
+graph.add_node("close", close_incident)
+
+graph.add_edge(START, "investigate")
+graph.add_edge("investigate", "recommend")
+graph.add_edge("recommend", "approval_gate")
+graph.add_conditional_edges("approval_gate", route_decision,
+                            {"approve": "execute", "reject": "close"})
+graph.add_edge("execute", "close")
+graph.add_edge("close", END)
+
+#app = graph.compile(checkpointer=InMemorySaver())         # in memory: lost when the program stops
+app = graph.compile(checkpointer=SqliteSaver(sqlite3.connect(DB, check_same_thread=False)))

@@ -148,3 +148,17 @@ on the serving path — Week 6's eval/observability scripts (`run_eval.py`, `reg
 `module2-rag/week6/`; this folder keeps a Qdrant-only compose and adds no `langfuse` dep.
 
 When you finish an integration, update this section's "currently reflects" line to the new week.
+
+### Module 4 — Agentic AI Core ("Mission Control")
+
+Integrated as of Weeks 1–7. Per-week drops live in `module4-agents/weekN/` (as delivered). The
+distilled continuous build is `mission-control-final/`, which **currently reflects Week 7** (the full
+assembly: loop + MCP tools → memory/reflection → CrewAI crew → LangGraph approval gate → CrewAI
+Flow/n8n trigger → audit log + trajectory evaluation). The same import test split it: five standalone
+teaching demos (`first_call.py`, `react_agent.py`, `try_mcp.py`, `try_roles.py`, `measure.py`) stay in
+the week folders and are **not** in the final; servers and operate-runners (`telemetry_server.py`,
+`daily_planet_server.py`, `mission_agent.py`, `confirm_incident.py`, `send_alarm.py`, `golden.py`,
+`mission_log.py`, `judge.py`) do ship. This module uses **uv** (`pyproject.toml` + `uv.lock`), not
+`requirements.txt`. It depends on the Module 2 RAG system on `:8000` (`rag-pipeline-final/`) via the
+`daily_planet_server.py` bridge. When a new M4 week arrives, advance `mission-control-final/` and
+update its "currently reflects" line.

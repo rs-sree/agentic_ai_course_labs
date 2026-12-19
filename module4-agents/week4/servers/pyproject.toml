@@ -1,0 +1,16 @@
+[project]
+name = "mission-servers"
+version = "0.1.0"
+description = "The Week 2 MCP servers, in the Week 3 environment"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx==0.28.1",
+    "mcp==2.3.0",
+    "openai==3.37.0",
+    "python-dotenv==1.2.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+]

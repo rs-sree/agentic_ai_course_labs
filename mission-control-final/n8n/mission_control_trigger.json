@@ -1,0 +1,342 @@
+{
+  "name": "Mission Control trigger",
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telemetry-alarm",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "name": "Telemetry alarm",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "telemetry-alarm",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ALARM_KEY_CREDENTIAL",
+          "name": "Telemetry alarm key"
+        }
+      },
+      "webhookId": "6f1d1c52-2c1e-4b7e-9a51-3d6f0c2a8b11"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8100/events",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({satellite: $json.body.satellite, alarm: $json.body.alarm, source: $json.body.source === 'drill' ? 'drill' : 'n8n', callback_url: $execution.resumeUrl}) }}",
+        "options": {}
+      },
+      "name": "Start Mission Control",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "start-mission-control",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "started",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "New incident?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "new-incident"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "POST",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 15,
+        "resumeUnit": "minutes",
+        "options": {}
+      },
+      "name": "Wait for Mission Control",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -100
+      ],
+      "id": "wait-for-mission-control",
+      "webhookId": "9a7c2e41-5b3d-4f8e-8c6a-1e2f3a4b5c6d"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.body?.status }}",
+              "rightValue": "awaiting_approval",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Needs approval?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -100
+      ],
+      "id": "needs-approval"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "fromEmail": "you@example.com",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.body.source === 'drill' ? '[DRILL] ' : '' }}Approval needed: {{ $json.body.incident_id }}",
+        "message": "=Proposed action: {{ $json.body.proposed_action }}\n\nWhat the crew found:\n{{ $json.body.update }}\n\nIf nobody answers in 30 minutes, nothing is sent.",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Reject"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 30,
+              "resumeUnit": "minutes"
+            }
+          }
+        }
+      },
+      "name": "Ask the engineer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        -200
+      ],
+      "id": "ask-the-engineer",
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL",
+          "name": "Gmail SMTP"
+        }
+      },
+      "webhookId": "2d4b6c8e-0f1a-4c3e-9b5d-7e8f9a0b1c2d"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8100/incidents/{{ $('Wait for Mission Control').item.json.body.incident_id }}/decision",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({choice: $json.data?.approved === true ? 'approve' : 'reject', by: $json.data?.approved === undefined ? 'nobody: no answer in 30 minutes' : $('Ask the engineer').params.toEmail}) }}",
+        "options": {}
+      },
+      "name": "Send decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -200
+      ],
+      "id": "send-decision",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "DECISION_KEY_CREDENTIAL",
+          "name": "Decision key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "you@example.com",
+        "toEmail": "you@example.com",
+        "subject": "={{ ($('Wait for Mission Control').item.json.body.source === 'drill' ? '[DRILL] ' : '') }}Mission Control: {{ $json.incident_id }} {{ $json.decision }}",
+        "emailFormat": "text",
+        "text": "=Incident {{ $json.incident_id }}: {{ $json.decision }}, by {{ $json.by }}.\nCommand: {{ $json.command_id || 'none' }}{{ $('Wait for Mission Control').item.json.body.source === 'drill' ? '. Drill: nothing was sent to the satellite.' : '' }}",
+        "options": {}
+      },
+      "name": "Report the decision",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        -200
+      ],
+      "id": "report-the-decision",
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL",
+          "name": "Gmail SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "you@example.com",
+        "toEmail": "you@example.com",
+        "subject": "={{ $json.body?.source === 'drill' ? '[DRILL] ' : '' }}Mission Control: {{ $json.body?.incident_id ?? $('Start Mission Control').item.json.incident_id }} {{ $json.body?.status ?? 'no answer from Mission Control' }}",
+        "emailFormat": "text",
+        "text": "={{ $json.body ? $json.body.satellite + ': ' + $json.body.status : 'Mission Control did not report back within 15 minutes. Check it is running.' }}",
+        "options": {}
+      },
+      "name": "Report the status",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        0
+      ],
+      "id": "report-the-status",
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL",
+          "name": "Gmail SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telemetry alarm": {
+      "main": [
+        [
+          {
+            "node": "Start Mission Control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Mission Control": {
+      "main": [
+        [
+          {
+            "node": "New incident?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New incident?": {
+      "main": [
+        [
+          {
+            "node": "Wait for Mission Control",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Wait for Mission Control": {
+      "main": [
+        [
+          {
+            "node": "Needs approval?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs approval?": {
+      "main": [
+        [
+          {
+            "node": "Ask the engineer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report the status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the engineer": {
+      "main": [
+        [
+          {
+            "node": "Send decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send decision": {
+      "main": [
+        [
+          {
+            "node": "Report the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

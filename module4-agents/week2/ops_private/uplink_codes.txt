@@ -1,0 +1,3 @@
+DEMO DATA FOR A CLASS. NOT REAL CODES.
+Pune station uplink code: PUNE-7Q4K-DEMO-0391
+Backup station uplink code: BKP-22XB-DEMO-1188
