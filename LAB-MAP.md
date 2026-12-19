@@ -74,6 +74,42 @@ Pipeline runners present every week: `build_chunks.py`, `build_index.py`
 
 ---
 
+## Module 4 — Agentic AI Core ("Mission Control")
+
+The agent track. The "continuous build" here is the agent itself: the read-only tools, the standing
+rules in `AGENTS.md`, and the governed loop that later weeks extend into a crew, a gate, a trigger and
+a governance layer. The same import test applies. The distilled end state is
+`mission-control-final/` (Week 7, demos stripped), mirroring `rag-pipeline-final/` for Module 2.
+
+### The continuous build (study + keep)
+
+| Week | New core | Capability added |
+|------|----------|------------------|
+| W1 | `tools.py`, `AGENTS.md`, `agent.py` (+ `data/`) | read-only tools; a governed think → act → observe loop (8-step limit, repeat detection); `AGENTS.md` as standing context |
+| W2 | `+ mcp_host.py`, `telemetry_server.py`, `daily_planet_server.py`, `skills.py` | MCP as the tool/data plug; the RAG bridge to the Daily Planet (`:8000`); skills; least-privilege tool scoping |
+| W3 | `+ memory.py`, `reflection.py` | episodic memory (recall + save confirmed outcomes); draft → critique → verify |
+| W4 | `+ crew.py`, `guards.py` | the CrewAI crew (Planner, Analyst, Comms); safety guards enforced in code |
+| W5 | `+ mission_graph.py`, `incident.py` | LangGraph state machine with a no-skip approval gate; thread IDs, checkpoint/resume |
+| W6 | `+ flow.py`, `api.py` | CrewAI Flow (cheap triage + router); the decision door (FastAPI); n8n as the trigger layer |
+| W7 | `+ audit.py`, `mission_log.py`, `judge.py` | append-only hash-chained audit log; readable mission log; trajectory evaluation (code checks + an LLM judge vs a baseline) |
+
+Carried-forward runners (invoke to operate, kept in the final): `mission_agent.py` (W2, the direct
+CLI run), `confirm_incident.py` (W5), `send_alarm.py` (W6), `golden.py` (W7), plus the two MCP
+servers run as processes. Tests grow alongside: `test_tools` (W1), `test_guards` (W2),
+`test_memory` (W3), `test_crew` (W4), `test_graph` (W5), `test_flow` + `test_audit` (W6–W7).
+
+### The teaching demos (run once, understand, move on)
+
+| Week | Demo script | The one idea it proves |
+|------|-------------|------------------------|
+| W1 | `first_call.py` | one tool, one round trip tied by `call_id` — a tool call, not yet an agent |
+| W1 | `react_agent.py` | plan first, then make each step visible as Thought → Action → Observation |
+| W2 | `try_mcp.py` | connect to an MCP server and list the tools it offers |
+| W4 | `try_roles.py` | the crew's three roles, each answering in turn |
+| W4 | `measure.py` | token and cost per agent and per step across one crew run |
+
+---
+
 ## How to use this split
 
 - **To learn the system:** read the `rag/` package in week order — that's the real codebase, and

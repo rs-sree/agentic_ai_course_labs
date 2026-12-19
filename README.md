@@ -17,12 +17,22 @@ agentic_ai_course_labs/
 │   ├── week1/   first LLM calls + prompting
 │   ├── week2/   FastAPI LLM service
 │   └── week3/   Dockerized backend + Streamlit frontend (agent teaser)
-└── module2-rag/           "The Daily Planet AI Desk" — a full RAG pipeline, built week by week
-    ├── week2/   embeddings + vector search (FAISS → Qdrant)
-    ├── week3/   hybrid search (BM25 + vector) + cross-encoder reranking
-    ├── week4/   grounded generation: citations + honest fallback
-    ├── week5/   access control, data freshness, managed vector DB (Pinecone)
-    └── week6/   retrieval evaluation + LLM-as-judge, regression gating, Langfuse tracing
+├── module2-rag/           "The Daily Planet AI Desk" — a full RAG pipeline, built week by week
+│   ├── week2/   embeddings + vector search (FAISS → Qdrant)
+│   ├── week3/   hybrid search (BM25 + vector) + cross-encoder reranking
+│   ├── week4/   grounded generation: citations + honest fallback
+│   ├── week5/   access control, data freshness, managed vector DB (Pinecone)
+│   └── week6/   retrieval evaluation + LLM-as-judge, regression gating, Langfuse tracing
+├── module4-agents/        "Mission Control" — agents that act in a loop (satellite ops)
+│   ├── week1/   the agent loop: read-only tools, a governed loop, ReAct
+│   ├── week2/   MCP + the RAG bridge, skills, safe tool design
+│   ├── week3/   episodic memory, reflection and verification
+│   ├── week4/   the CrewAI crew: Planner, Analyst, Comms
+│   ├── week5/   LangGraph state machine + human approval gate
+│   ├── week6/   CrewAI Flows + n8n: the trigger and routing layer
+│   └── week7/   audit logging, trajectory evaluation, full assembly
+├── rag-pipeline-final/    the clean, cumulative FINAL RAG system (Module 2, demos stripped)
+└── mission-control-final/ the clean, cumulative FINAL agent system (Module 4, demos stripped)
 ```
 
 The RAG track is one continuous system — each week extends the same codebase and the same
@@ -141,14 +151,105 @@ A production-minded retrieval pipeline over a newsroom archive. The corpus (`dat
 
 ---
 
+## Module 4 — Agentic AI Core ("Mission Control")
+
+The shift from a system that *answers* to one that *acts*: an agent that investigates a satellite
+anomaly by calling read-only tools in a loop. The world is Orbital Dynamics (satellites ODY-1..6);
+in Week 2 this agent will call the Module 2 "Daily Planet" service for outside context.
+
+> **Tooling note:** this module ships with **uv** (`pyproject.toml` + `uv.lock`), not the
+> `venv` + `requirements.txt` used by Modules 0 and 2. Install uv once, then `uv sync` in the week
+> folder and run things with `uv run`.
+
+### Week 1 — The agent loop (tools, a governed loop, ReAct)
+- `tools.py` — three read-only tools (`get_telemetry_status`, `get_maintenance_log`,
+  `get_space_weather`), their JSON schemas, and `run_tool` (every failure comes back as a result,
+  never a crash).
+- `AGENTS.md` — Mission Control's standing purpose and rules (read-only; confirm a reading before
+  chasing a cause; stop and alert after 8 steps), loaded into every prompt.
+- `first_call.py` — one tool, one round trip: the model asks, your code runs it, the result goes
+  back tied by `call_id`. Not an agent yet.
+- `agent.py` — the governed think → act → observe loop: a termination check, an 8-step limit, and
+  repeat detection (the same call three times is refused).
+- `react_agent.py` — plan first, then make each step visible as Thought → Action → Observation,
+  reusing `agent.py`'s loop.
+- `test_tools.py` — tool tests (no API key needed).
+- **Concept:** an agent is a model running tools in a loop toward a goal; almost everything that
+  makes it work or fail (the loop, its limits, the tools, the standing rules) lives in your code,
+  not the model.
+- **Run:** `uv sync` → `uv run pytest` → `uv run python first_call.py` →
+  `uv run python agent.py` → `uv run python react_agent.py ODY-5`.
+
+### Week 2 — Connecting to the world (MCP, skills, safe tools)
+- `mcp_host.py`, `telemetry_server.py`, `daily_planet_server.py` (the **RAG bridge** to Module 2's
+  Daily Planet on `:8000`), `skills.py` + `skills/*/SKILL.md`.
+- Safe tool design: `test_guards.py`/scope checks, and `ops_private/uplink_codes.txt` is the fake
+  secret the agent must **not** leak (the confused-deputy / prompt-injection demo).
+- **Concept:** MCP is one standard plug; **tool output is data, never instructions**; least privilege.
+- **Run:** start the Daily Planet on `:8000` (see `rag-pipeline-final/`), then
+  `uv run python try_mcp.py` and `uv run python mission_agent.py ODY-3`.
+
+### Week 3 — Memory and checking (episodic memory, reflection, verification)
+- `memory.py` (recall past incidents, save confirmed outcomes), `reflection.py` (draft → critique →
+  verify), `test_memory.py`, `data/episodes.json`.
+- **Concept:** **memory suggests; evidence decides**; reflection checks reasoning, verification checks
+  facts against an independent source; every claim gets a status (verified / single-source /
+  unverified / contradicted).
+- **Run:** `uv run pytest test_memory.py` → `uv run python mission_agent.py ODY-3`.
+
+### Week 4 — The crew (CrewAI)
+- `crew.py` (Planner, Analyst, Comms), `try_roles.py`, `measure.py` (token/cost per agent),
+  `guards.py`, `test_crew.py`, `servers/`.
+- **Concept:** split a job only when the five questions say yes; supervisor/worker; most multi-agent
+  failures are *design* failures, not model failures.
+- **Run:** `uv run python try_roles.py` → `uv run python crew.py ODY-3`.
+
+### Week 5 — The approval gate (LangGraph)
+- `mission_graph.py` (nodes/edges/state, the gate with no skip-edge), `incident.py` (typed state,
+  thread IDs, checkpoint/resume), `confirm_incident.py`.
+- **Concept:** a rule in a prompt is a sign; **a control in the structure is a barrier**; durability
+  and checkpointing so a run can wait hours and resume.
+- **Run:** `uv run python mission_graph.py ODY-3`, then approve via
+  `uv run python confirm_incident.py <incident ID>`.
+
+### Week 6 — The trigger layer (CrewAI Flows + n8n)
+- `flow.py` (start/listen/router, cheap triage before the crew), `api.py` (the decision door),
+  `send_alarm.py`, `n8n/*.json`.
+- **Concept:** two layers, two jobs — n8n routes, the agent framework thinks; the pause lives in the
+  graph checkpoint, not the Flow.
+- **Run:** `uv run uvicorn api:api --port 8100`, then `uv run python send_alarm.py ODY-3`
+  (needs Docker + n8n with the imported workflows).
+
+### Week 7 — Governance and full assembly
+- `audit.py` (one append-only, hash-chained JSON line per step), `mission_log.py` (one run as a
+  readable story), `judge.py` + `golden.py` (trajectory evaluation, reusing the Module 3 pattern),
+  `PRIVILEGE_MAP.md` (the end-to-end least-privilege audit).
+- **Concept:** grade the **path**, not just the answer; **no log, no action**; privilege creep is
+  audited across every component.
+- **Run:** `uv run python flow.py ODY-3` → `uv run python mission_log.py <id>` →
+  `uv run python judge.py <id>` → `uv run python golden.py ODY-3 --runs 4`.
+
+### The final system — `mission-control-final/`
+The Week 7 end state with the five standalone teaching demos (`first_call`, `react_agent`, `try_mcp`,
+`try_roles`, `measure`) stripped out, mirroring `rag-pipeline-final/` for Module 2. This is the one to
+run end to end. It depends on the Module 2 RAG system on `:8000` (`rag-pipeline-final/`); see its
+README for the dependency graph and commands.
+
+---
+
 ## Suggested study order
 
 1. Module 0 Week 1 → 2 → 3  (understand the model, then how to serve it)
 2. Module 2 Week 2 → 3 → 4 → 5 → 6  (build the RAG pipeline end to end, then prove it's good)
+3. Module 4 Week 1 → 2 → 3 → 4 → 5 → 6 → 7  (answering to acting: a governed loop, then tools/MCP,
+   memory and self-checking, a crew, an approval gate, a trigger layer, and finally governance; then
+   study `mission-control-final/` as the assembled system)
 
-The thread that runs through all of it: **retrieval quality and grounding discipline matter more
-than the model.** Week 3 (hybrid + rerank) and Week 4 (grounded + honest refusal) are the two
-labs worth re-running until they're second nature; Week 6 is how you *prove* they still work.
+The thread through the RAG track: **retrieval quality and grounding discipline matter more than the
+model.** The thread through the agent track: **the safety is in the code around the model** — the
+loop's brakes, the gate that can't be skipped, data-vs-instructions, and the audit log — not in the
+model's good intentions. The two tracks meet where Mission Control calls the Daily Planet as its
+independent second source.
 
 ---
 

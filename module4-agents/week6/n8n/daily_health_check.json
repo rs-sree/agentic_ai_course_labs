@@ -1,0 +1,94 @@
+{
+  "name": "Daily health check",
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "name": "Every morning at 6",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "every-morning-at-6"
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:8100/fleet-check",
+        "options": {}
+      },
+      "name": "Fleet check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "fleet-check",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "fromEmail": "mannpathak0987@gmail.com",
+        "toEmail": "mannpathak0987@gmail.com",
+        "subject": "=Mission Control daily check: {{ $now.toFormat('d LLL yyyy, HH:mm') }} ({{ $now.zoneName }})",
+        "emailFormat": "text",
+        "text": "={{ $json.checked }} satellites checked.\n{{ $json.summary }}\n\nhealthy: nothing to do. investigate: start a run. no_data: check the ground link.",
+        "options": {}
+      },
+      "name": "Daily summary",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "daily-summary",
+      "credentials": {
+        "smtp": {
+          "id": "SMTP_CREDENTIAL",
+          "name": "Gmail SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every morning at 6": {
+      "main": [
+        [
+          {
+            "node": "Fleet check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fleet check": {
+      "main": [
+        [
+          {
+            "node": "Daily summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
